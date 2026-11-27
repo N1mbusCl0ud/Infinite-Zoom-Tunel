@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>The Infinite Zoom Tunnel</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='31' fill='%231a0b3d'/%3E%3Ccircle cx='32' cy='32' r='23' fill='none' stroke='%23ffb86b' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='14' fill='none' stroke='%23ff5c8a' stroke-width='4'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%236ee7ff'/%3E%3C/svg%3E">
+<style>
+:root{--ink:#f6efe2;--dim:#c9bfd8;--panel:rgba(18,10,36,.62);--line:rgba(255,235,200,.22);--gold:#ffb86b;--pink:#ff5c8a;
+ box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:#07040f;color:var(--ink);overflow:hidden;font-family:"Trebuchet MS","Gill Sans",system-ui,sans-serif;touch-action:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;pointer-events:none;display:flex;justify-content:center;padding:0 14px}
+.top{top:calc(env(safe-area-inset-top,0px) + 14px);justify-content:space-between;align-items:flex-start}
+.title{font:italic 600 18px Georgia,"Times New Roman",serif;letter-spacing:.02em;text-shadow:0 1px 8px #000a}
+.badge{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);padding:7px 14px;border-radius:999px;font-size:14px;transition:opacity .25s}
+.bottom{bottom:calc(env(safe-area-inset-bottom,0px) + 16px);flex-direction:column;align-items:center;gap:10px}
+.bar{pointer-events:auto;display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:center;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);padding:10px 14px;border-radius:18px;max-width:100%}
+.depth{font:600 22px Georgia,serif;min-width:116px;text-align:center;font-variant-numeric:tabular-nums}
+.depth small{display:block;font:11px "Trebuchet MS",sans-serif;color:var(--dim)}
+input[type=range]{width:min(34vw,240px);accent-color:var(--gold)}
+button{font:inherit;font-size:14px;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--line);padding:8px 14px;border-radius:10px;cursor:pointer}
+button:hover{background:rgba(255,255,255,.16)}
+button[aria-pressed=true]{background:var(--gold);color:#2a1330;border-color:var(--gold)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--pink);outline-offset:2px}
+.hint{font-size:12px;color:var(--dim);text-shadow:0 1px 6px #000}
+@media(max-width:560px){.title{display:none}.top{justify-content:center}}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Infinite zoom through nested illustrated worlds"></canvas>
+<div class="hud top"><div class="title">The Infinite Zoom Tunnel</div><div class="badge" id="badge">1 · The Cozy Desk</div></div>
+<div class="hud bottom">
+ <div class="bar">
+  <div class="depth"><span id="depth">10<sup>0.0</sup>×</span><small>depth</small></div>
+  <input type="range" id="slider" min="0" max="5" step="0.001" value="0" aria-label="Zoom position">
+  <button id="auto" aria-pressed="false">Auto-Dive</button>
+  <button id="reset">Reset</button>
+ </div>
+ <div class="hint">Scroll, pinch or drag the slider. Zoom out works too.</div>
+</div>
+
+<script>
+/* ===== Setup ===== */
+const cv=document.getElementById('c'),g=cv.getContext('2d');
+const TAU=Math.PI*2; let W,H,dpr;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;cv.width=W*dpr;cv.height=H*dpr}
+addEventListener('resize',resize);resize();
+
+/* ===== Drawing helpers ===== */
+const lg=(x0,y0,x1,y1,s)=>{const r=g.createLinearGradient(x0,y0,x1,y1);s.forEach(a=>r.addColorStop(a[0],a[1]));return r};
+const rg=(x,y,r0,r1,s)=>{const r=g.createRadialGradient(x,y,r0,x,y,r1);s.forEach(a=>r.addColorStop(a[0],a[1]));return r};
+const disc=(x,y,r,f)=>{g.fillStyle=f;g.beginPath();g.arc(x,y,r,0,TAU);g.fill()};
+const box=(x,y,w,h,f)=>{g.fillStyle=f;g.fillRect(x,y,w,h)};
+const hh=(a,b)=>{const x=Math.sin(a*127.1+b*311.7)*43758.5453;return x-Math.floor(x)}; // deterministic hash 0..1
+const BIG=3000;
+
+/* ===== Scenes (scene space: 1000x1000, origin at centre) =====
+   Each scene has a focal circle (x,y,r) where the NEXT scene is nested. */
+
+/* 1. Cozy desk with steaming coffee mug. Focal = coffee swirl */
+function desk(t){
+ box(-BIG,-BIG,2*BIG,BIG+200,lg(0,-500,0,170,[[0,'#2b2040'],[1,'#7a4a55']]));
+ box(-440,-430,190,230,'#0d1233');
+ for(let i=0;i<9;i++)disc(-430+hh(i,1)*170,-420+hh(i,2)*210,1.6,`rgba(255,255,220,${.5+.5*Math.sin(t*2+i*3)})`);
+ disc(-300,-340,26,'#fff3c4');disc(-290,-348,24,'#0d1233');
+ g.strokeStyle='#4a2c1c';g.lineWidth=10;g.strokeRect(-440,-430,190,230);
+ box(-345,-430,8,230,'#4a2c1c');
+ disc(340,-130,260,rg(340,-130,0,260,[[0,'rgba(255,200,120,.35)'],[1,'rgba(255,200,120,0)']]));
+ g.strokeStyle='#d8c9a8';g.lineWidth=10;g.lineCap='round';g.beginPath();g.moveTo(380,170);g.lineTo(360,40);g.lineTo(300,-60);g.stroke();
+ g.fillStyle='#ffb86b';g.beginPath();g.moveTo(255,-70);g.lineTo(345,-70);g.lineTo(370,-20);g.lineTo(230,-20);g.fill();
+ box(-BIG,170,2*BIG,BIG,lg(0,170,0,500,[[0,'#8a5a3a'],[1,'#4a2c1c']]));
+ g.strokeStyle='rgba(0,0,0,.18)';g.lineWidth=3;for(let i=0;i<5;i++){g.beginPath();g.moveTo(-BIG,230+i*70);g.lineTo(BIG,230+i*70);g.stroke()}
+ g.save();g.translate(-380,300);g.rotate(-.18);box(-90,-60,180,120,'#3d5a80');box(-90,-60,14,120,'#22344f');box(-60,-40,130,6,'#e8e1d0');box(-60,-20,100,6,'#e8e1d0');g.restore();
+ box(300,150,90,90,'#b5573a');for(let i=0;i<5;i++){g.save();g.translate(345,150);g.rotate(-1+i*.5);disc(0,-62,26,'#3f9a5a');g.restore()}
+ g.fillStyle='rgba(0,0,0,.28)';g.beginPath();g.ellipse(-10,285,150,26,0,0,TAU);g.fill();
+ g.fillStyle=lg(-150,0,110,0,[[0,'#e8e3d6'],[.6,'#f7f3ea'],[1,'#c9c2b0']]);
+ g.beginPath();g.moveTo(-150,80);g.lineTo(-135,230);g.quadraticCurveTo(-130,282,-80,282);g.lineTo(40,282);g.quadraticCurveTo(90,282,95,230);g.lineTo(110,80);g.fill();
+ g.strokeStyle='#e8e3d6';g.lineWidth=24;g.beginPath();g.arc(120,155,46,-1.3,1.5);g.stroke();
+ g.fillStyle='#4aa3a0';g.fillRect(-140,150,240,18);
+ g.fillStyle='#f7f3ea';g.beginPath();g.ellipse(-20,80,130,40,0,0,TAU);g.fill();
+ g.fillStyle=rg(-20,80,0,120,[[0,'#3a1c10'],[1,'#6b3a1e']]);g.beginPath();g.ellipse(-20,80,114,32,0,0,TAU);g.fill();
+ g.strokeStyle='rgba(255,230,200,.55)';g.lineWidth=4;g.beginPath();
+ for(let a=0;a<14;a+=.2){const r=a*6.5,x=-20+Math.cos(a-t*.6)*r,y=80+Math.sin(a-t*.6)*r*.3;a?g.lineTo(x,y):g.moveTo(x,y)}g.stroke();
+ g.lineCap='round';
+ for(let j=0;j<3;j++){for(const[w,al]of[[22,.07],[11,.12]]){g.beginPath();
+  for(let k=0;k<=20;k++){const u=k/20,y=40-u*250,x=-70+j*50+Math.sin(u*6+t*1.3+j*2)*(12+u*28);k?g.lineTo(x,y):g.moveTo(x,y)}
+  g.strokeStyle=`rgba(255,255,255,${al*(1.2-j*.2)})`;g.lineWidth=w;g.stroke()}}
+}
+
+/* 2. Cyberpunk city. Focal = glowing window in the big tower */
+function city(t){
+ box(-BIG,-BIG,2*BIG,BIG+320,lg(0,-500,0,300,[[0,'#150a3a'],[.55,'#6a1b6e'],[1,'#ff5c8a']]));
+ disc(-250,-230,60,'#ffe6f0');disc(-232,-238,56,'#6a1b6e');
+ for(let i=0;i<60;i++)disc(-700+hh(i,5)*1400,-500+hh(i,6)*300,1.3,`rgba(255,255,255,${.4+.4*Math.sin(t*2+i)})`);
+ for(let layer=0;layer<2;layer++){
+  for(let i=0;i<18;i++){
+   const x=-700+i*84+layer*40,h=(layer?130:200)+hh(i,layer)*260,top=300-h,w=76;
+   box(x,top,w,h+300,layer?'#2c1458':'#1a0c3b');
+   for(let r=0;r<h/22;r++)for(let c=0;c<5;c++){
+    const k=hh(i*9+c,r+layer*50);if(k<.45)continue;
+    const a=.5+.5*Math.sin(t*(1+k*2)+k*40);
+    g.fillStyle=k>.8?`rgba(110,231,255,${a})`:`rgba(255,200,110,${a})`;g.fillRect(x+7+c*13,top+8+r*22,7,10)}}
+ }
+ for(let i=0;i<7;i++){const x=((t*(50+i*14)+i*230)%1500)-750,y=-200+i*38;
+  disc(x,y,14,rg(x,y,0,14,[[0,'#fff'],[1,'rgba(255,92,138,0)']]));g.fillStyle='#ff5c8a';g.fillRect(x-8,y-1.5,16,3)}
+ box(-BIG,300,2*BIG,BIG,lg(0,300,0,420,[[0,'#2a0f4a'],[1,'#0a0618']]));
+ box(-BIG,300,2*BIG,5,'#6ee7ff');
+ box(50,-260,160,BIG,'#120a2b');box(44,-260,8,BIG,'#6ee7ff');box(208,-260,6,BIG,'#ff5c8a');
+ g.strokeStyle='#6ee7ff';g.lineWidth=4;g.beginPath();g.moveTo(130,-260);g.lineTo(130,-330);g.stroke();
+ disc(130,-332,6+2*Math.sin(t*4),'#ff3355');
+ for(let r=0;r<16;r++)for(let c=0;c<3;c++){
+  if(r===4&&c===1)continue;
+  const k=hh(c,r+90),a=k<.35?.12:.55+.45*Math.sin(t*(1+k*2)+k*30);
+  box(63+c*48,-230+r*48,38,38,`rgba(255,${190+k*50|0},110,${a})`)}
+ disc(130,-20,46,rg(130,-20,10,46,[[0,'rgba(255,184,107,.9)'],[1,'rgba(255,184,107,0)']]));
+ box(106,-44,48,48,'#ffb86b');
+}
+
+/* 3. Wizard's library. Focal = floating crystal ball */
+function library(t){
+ box(-BIG,-BIG,2*BIG,2*BIG,lg(0,-500,0,400,[[0,'#1b1038'],[1,'#3a1d5c']]));
+ box(-BIG,330,2*BIG,BIG,'#241338');
+ for(const side of[-1,1])for(let r=0;r<5;r++){
+  const y=-430+r*115;box(side<0?-520:240,y+95,280,12,'#5a3a24');
+  let x=side<0?-510:250;for(let b=0;x<(side<0?-250:500);b++){
+   const w=11+hh(b,r)*12,h=60+hh(r,b)*30;
+   box(x,y+95-h,w,h,`hsl(${hh(b+r,3)*360},55%,${32+hh(r,b+7)*20}%)`);box(x,y+95-h+8,w,3,'rgba(255,220,150,.6)');x+=w+2}}
+ disc(0,-40,300,rg(0,-40,40,300,[[0,'rgba(140,110,255,.55)'],[1,'rgba(140,110,255,0)']]));
+ g.save();g.translate(0,-40);g.scale(1,.28);g.strokeStyle='rgba(255,215,140,.8)';g.lineWidth=5;g.setLineDash([16,14]);g.lineDashOffset=-t*30;
+ g.beginPath();g.arc(0,430,150,0,TAU);g.stroke();g.restore();
+ g.fillStyle='#6b4a2a';g.beginPath();g.moveTo(-40,110);g.lineTo(40,110);g.lineTo(25,60);g.lineTo(-25,60);g.fill();
+ disc(0,-40,70,rg(-20,-60,5,80,[[0,'#a6c8ff'],[1,'#3d2a8a']]));
+ for(let i=0;i<8;i++){const x=-300+i*85,y=-250+Math.sin(t*1.1+i*1.7)*16-(i%3)*30;
+  box(x-5,y,10,34,'#f3e6c9');disc(x,y-8,9+Math.sin(t*9+i)*1.5,rg(x,y-8,0,12,[[0,'#fff6b0'],[1,'rgba(255,160,60,0)']]))}
+ const by=-150+Math.sin(t*1.3)*12;g.save();g.translate(-200,by);g.rotate(Math.sin(t)*.15);box(-34,-4,68,10,'#9b3b52');box(-34,-18,68,12,'#f3e6c9');box(-34,-18,3,24,'#c9a24a');g.restore();
+}
+
+/* 4. Deep-space nebula with ringed planet. Focal = astronaut visor */
+function nebula(t){
+ box(-BIG,-BIG,2*BIG,2*BIG,'#05030f');
+ g.globalCompositeOperation='lighter';
+ [[-250,-150,340,'180,60,255'],[220,160,360,'40,160,255'],[-60,260,300,'255,70,150'],[300,-250,280,'60,255,200']]
+  .forEach(([x,y,r,c],i)=>disc(x,y,r,rg(x,y,0,r,[[0,`rgba(${c},${.34+.06*Math.sin(t*.5+i)})`],[1,`rgba(${c},0)`]])));
+ g.globalCompositeOperation='source-over';
+ for(let i=0;i<150;i++){const sp=.6+hh(i,3)*2.4,x=((hh(i,1)*1500+t*sp*8)%1500)-750,y=-750+hh(i,2)*1500;
+  disc(x,y,.7+hh(i,4)*1.6,`rgba(255,255,255,${.35+.45*Math.sin(t*2+i)})`)}
+ g.save();g.translate(180,-150);g.rotate(-.35);
+ g.strokeStyle='rgba(255,210,140,.55)';g.lineWidth=16;g.beginPath();g.ellipse(0,0,150,36,0,0,TAU);g.stroke();
+ disc(0,0,85,lg(0,-85,0,85,[[0,'#ffd9a0'],[.5,'#e0894f'],[1,'#7a2f4a']]));
+ g.strokeStyle='rgba(255,230,190,.55)';g.lineWidth=16;g.beginPath();g.ellipse(0,0,150,36,0,0,Math.PI);g.stroke();
+ g.restore();
+ g.strokeStyle='rgba(255,255,255,.35)';g.lineWidth=3;g.beginPath();g.moveTo(-150,150);g.quadraticCurveTo(-300,260+Math.sin(t)*10,-480,300);g.stroke();
+ g.fillStyle='#dfe6f2';g.beginPath();g.roundRect(-190,100,58,34,6);g.fill();
+ g.beginPath();g.roundRect(-152,138,60,74,18);g.fill();
+ g.strokeStyle='#dfe6f2';g.lineWidth=17;g.lineCap='round';
+ g.beginPath();g.moveTo(-148,160);g.lineTo(-180,188+Math.sin(t*1.5)*8);g.moveTo(-96,160);g.lineTo(-70,138+Math.sin(t*1.5+1)*8);g.moveTo(-136,205);g.lineTo(-146,255);g.moveTo(-108,205);g.lineTo(-98,250);g.stroke();
+ box(-134,168,24,10,'#ff5c8a');
+ disc(-122,110,38,'#f4f7fc');disc(-122,110,28,lg(-140,90,-100,130,[[0,'#2a3a7a'],[1,'#080a24']]));
+ disc(-122,110,26,'rgba(110,231,255,.12)');
+}
+
+/* 5. Jungle temple. Focal = golden keyhole */
+function jungle(t){
+ box(-BIG,-BIG,2*BIG,2*BIG,lg(0,-500,0,400,[[0,'#0c4a44'],[.6,'#4cae7a'],[1,'#d9f09a']]));
+ g.fillStyle='#1c6a52';for(let i=0;i<5;i++){g.beginPath();g.moveTo(-700+i*320,200);g.lineTo(-540+i*320,-120-hh(i,1)*120);g.lineTo(-380+i*320,200);g.fill()}
+ for(let k=0;k<6;k++)box(-420+k*50,360-(k+1)*70,840-k*100,70,k%2?'#8a8c74':'#9a9c82');
+ for(let k=0;k<6;k++)box(-420+k*50,360-(k+1)*70,840-k*100,8,'rgba(255,255,255,.25)');
+ box(-BIG,360,2*BIG,BIG,'#14402f');
+ box(-85,-70,170,300,'#3a3a2b');g.fillStyle='#3a3a2b';g.beginPath();g.arc(0,-70,85,Math.PI,0);g.fill();
+ box(-62,-60,124,290,'#524f3b');
+ g.fillStyle='#1a0f00';g.beginPath();g.moveTo(-12,78);g.lineTo(12,78);g.lineTo(24,150);g.lineTo(-24,150);g.fill();
+ const p=.5+.5*Math.sin(t*2.2);
+ g.globalCompositeOperation='lighter';disc(0,60,150,rg(0,60,20,150,[[0,`rgba(255,200,70,${.45+.3*p})`],[1,'rgba(255,200,70,0)']]));g.globalCompositeOperation='source-over';
+ g.strokeStyle='#ffc94a';g.lineWidth=7;g.beginPath();g.arc(0,60,34,0,TAU);g.stroke();
+ g.lineCap='round';
+ for(const s of[-1,1]){for(let v=0;v<4;v++){g.strokeStyle='#2c8a4a';g.lineWidth=7;g.beginPath();
+   const x0=s*(230+v*70);g.moveTo(x0,-500);for(let k=1;k<=10;k++)g.lineTo(x0+Math.sin(k*.9+t*.8+v)*18,-500+k*70);g.stroke()}
+  for(let i=0;i<7;i++){g.save();g.translate(s*(330+i*26),280-i*5);g.rotate(s*(-.9+Math.sin(t+i)*.08)+i*.3*s);
+   g.fillStyle=i%2?'#3fae5a':'#2d8a4a';g.beginPath();g.moveTo(0,0);g.lineTo(-18,-110);g.lineTo(18,-110);g.fill();g.restore()}}
+ for(let i=0;i<22;i++){const x=Math.sin(t*.4+i*2.3)*380,y=Math.cos(t*.3+i*1.7)*250+80,a=.5+.5*Math.sin(t*3+i);
+  disc(x,y,9,rg(x,y,0,9,[[0,`rgba(255,244,150,${a})`],[1,'rgba(255,244,150,0)']]))}
+}
+
+/* Scene table: focal circle (x,y,r) holds the next scene; rim = ring colour */
+const SC=[
+ {name:'The Cozy Desk',draw:desk,x:-20,y:80,r:36,rim:'#ffd9a0'},
+ {name:'Neon Night City',draw:city,x:130,y:-20,r:19,rim:'#6ee7ff'},
+ {name:'The Wizard’s Library',draw:library,x:0,y:-40,r:70,rim:'#cdbbff'},
+ {name:'Deep-Space Nebula',draw:nebula,x:-122,y:110,r:20,rim:'#9be8ff'},
+ {name:'The Jungle Temple',draw:jungle,x:0,y:60,r:28,rim:'#ffc94a'}
+];
+const N=SC.length, LG=SC.map(s=>Math.log10(500/s.r));
+const PRE=[0];LG.forEach((v,i)=>PRE.push(PRE[i]+v));
+const CYC=PRE[N];
+
+/* ===== Recursive nested renderer ===== */
+let tm=0;
+function layer(idx,lv,px,k){
+ const s=SC[idx%N];
+ g.save();s.draw(tm);g.restore();
+ const R=s.r*k;
+ if(lv<3&&R*px>1.2){
+  const fr=s.r/500;
+  g.save();g.beginPath();g.arc(s.x,s.y,R,0,TAU);g.clip();
+  g.translate(s.x,s.y);g.scale(fr,fr);
+  layer(idx+1,lv+1,px*fr,1);
+  g.restore();
+  const al=Math.max(0,1-(k-1)*5);
+  if(al>0){g.globalAlpha=al;g.strokeStyle=s.rim;g.lineWidth=Math.max(1.2/px,R*.07);g.beginPath();g.arc(s.x,s.y,R,0,TAU);g.stroke();g.globalAlpha=1}
+ }
+}
+
+/* ===== Camera / input state ===== */
+let t=0,target=0,auto=false,dragging=false;
+const $=id=>document.getElementById(id);
+const slider=$('slider'),autoBtn=$('auto');
+slider.max=N;
+const mod=(a,n)=>((a%n)+n)%n;
+
+addEventListener('wheel',e=>{e.preventDefault();target-=e.deltaY*(e.deltaMode?.04:.0011)},{passive:false});
+addEventListener('keydown',e=>{if(e.key==='+'||e.key==='='||e.key==='ArrowUp')target+=.25;if(e.key==='-'||e.key==='ArrowDown')target-=.25});
+slider.addEventListener('input',()=>{dragging=true;target=Math.floor(t/N)*N+parseFloat(slider.value)});
+slider.addEventListener('change',()=>dragging=false);
+autoBtn.onclick=()=>{auto=!auto;autoBtn.setAttribute('aria-pressed',auto)};
+$('reset').onclick=()=>{auto=false;autoBtn.setAttribute('aria-pressed',false);const w=Math.round(t/N)*N;t-=w;target=0};
+/* touch: pinch (two fingers) or vertical drag (one finger) */
+let pd=0,py=0;
+addEventListener('touchstart',e=>{if(e.target===slider)return;if(e.touches.length===2)pd=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);else py=e.touches[0].clientY},{passive:true});
+addEventListener('touchmove',e=>{if(e.target===slider)return;
+ if(e.touches.length===2){const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);if(pd)target+=Math.log(d/pd)*1.6;pd=d}
+ else{const y=e.touches[0].clientY;target+=(py-y)*.004;py=y}},{passive:true});
+
+/* ===== Main loop ===== */
+let last=performance.now();
+function frame(now){
+ const dt=Math.min(.05,(now-last)/1000);last=now;tm+=dt;
+ if(auto)target+=.22*dt;
+ target=Math.max(t-1.6,Math.min(t+1.6,target));
+ t+=(target-t)*(1-Math.exp(-dt*7));
+ const n=Math.floor(t/N),rem=t-n*N,i=Math.min(N-1,Math.floor(rem)),f=rem-i;
+ const s=SC[i],fr=s.r/500,sc=Math.pow(1/fr,f),base=Math.max(W,H)/1000,k=1+1.5*Math.pow(f,4);
+ g.setTransform(dpr,0,0,dpr,0,0);g.fillStyle='#000';g.fillRect(0,0,W,H);
+ g.translate(W/2,H/2);g.scale(base*sc,base*sc);g.translate(-s.x*f,-s.y*f);
+ layer(i,0,base*sc,k);
+ /* HUD */
+ const L=n*CYC+PRE[i]+f*LG[i];
+ $('depth').innerHTML='10<sup>'+L.toFixed(1)+'</sup>×';
+ const cur=mod(Math.round(t),N);$('badge').textContent=(cur+1)+' · '+SC[cur].name+(cur===N-1?' → loops to 1':'');
+ if(!dragging)slider.value=mod(t,N);
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
